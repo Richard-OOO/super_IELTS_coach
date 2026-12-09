@@ -1,0 +1,6 @@
+{
+  "name": "BandCraft IELTS Speaking Studio",
+  "description": "AI-powered IELTS Speaking mock examiner using Gemini 4 Live real-time voice and open-source GitHub IELTS Band Descriptor scoring skills.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

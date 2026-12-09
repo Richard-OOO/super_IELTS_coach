@@ -1,0 +1,457 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (default deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Phase 3: Reusable Hardened Global Primitives
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidExamPart(part) {
+      return part in ['part1', 'part2', 'part3', 'full'];
+    }
+
+    function isValidVoice(voice) {
+      return voice in ['Zephyr', 'Kore', 'Puck', 'Charon'];
+    }
+
+    function isValidStrictness(mode) {
+      return mode in ['standard', 'strict', 'supportive'];
+    }
+
+    function isValidDifficulty(diff) {
+      return diff in ['Band 6.0+', 'Band 7.0+', 'Band 8.0+'];
+    }
+
+    function isValidSourceType(sourceType) {
+      return sourceType in ['builtin', 'imported_ai', 'imported_json', 'manual'];
+    }
+
+    function isBoundedStringList(arr, minSize, maxSize) {
+      return arr is list
+        && arr.size() >= minSize
+        && arr.size() <= maxSize
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 600));
+    }
+
+    // =========================================================================
+    // Phase 4: Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'targetBand', 'preferredVoice', 'strictness', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'targetBand', 'preferredVoice', 'strictness', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isBoundedString(data.displayName, 1, 120)
+        && data.targetBand in ['Band 6.5', 'Band 7.0', 'Band 7.5', 'Band 8.0', 'Band 8.5']
+        && isValidVoice(data.preferredVoice)
+        && isValidStrictness(data.strictness)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTopicBank(data, userId, bankId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'seasonLabel', 'sourceType', 'description', 'topicCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'seasonLabel', 'sourceType', 'description', 'topicCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == bankId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.seasonLabel, 1, 60)
+        && isValidSourceType(data.sourceType)
+        && isBoundedString(data.description, 0, 500)
+        && data.topicCount is int
+        && data.topicCount >= 0
+        && data.topicCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCueCard(card) {
+      return card is map
+        && card.keys().hasAll(['prompt', 'bullets', 'followUp'])
+        && card.keys().hasOnly(['prompt', 'bullets', 'followUp'])
+        && isBoundedString(card.prompt, 1, 500)
+        && isBoundedStringList(card.bullets, 0, 8)
+        && isBoundedString(card.followUp, 0, 400);
+    }
+
+    function isValidIeltsTopic(data, userId, bankId, topicId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'bankId', 'part', 'category', 'title', 'titleZh', 'difficulty', 'questions', 'lexicalHints', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'bankId', 'part', 'category', 'title', 'titleZh', 'difficulty', 'questions', 'cueCard', 'part3Questions', 'lexicalHints', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == topicId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bankId)
+        && data.bankId == bankId
+        && isValidExamPart(data.part)
+        && isBoundedString(data.category, 1, 64)
+        && isBoundedString(data.title, 1, 180)
+        && isBoundedString(data.titleZh, 1, 180)
+        && isValidDifficulty(data.difficulty)
+        && isBoundedStringList(data.questions, 1, 12)
+        && isBoundedStringList(data.lexicalHints, 0, 12)
+        && (!('cueCard' in data) || isValidCueCard(data.cueCard))
+        && (!('part3Questions' in data) || isBoundedStringList(data.part3Questions, 0, 10))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSpeechMetrics(metrics) {
+      return metrics is map
+        && metrics.keys().hasAll([
+          'candidateWordCount', 'candidateUtterances', 'estimatedWpm', 'fillerCount',
+          'fillerRatePer100Words', 'topFillers', 'lexicalDiversity', 'avgWordsPerTurn'
+        ])
+        && metrics.keys().hasOnly([
+          'candidateWordCount', 'candidateUtterances', 'estimatedWpm', 'fillerCount',
+          'fillerRatePer100Words', 'topFillers', 'lexicalDiversity', 'avgWordsPerTurn'
+        ])
+        && metrics.candidateWordCount is int && metrics.candidateWordCount >= 0 && metrics.candidateWordCount <= 50000
+        && metrics.candidateUtterances is int && metrics.candidateUtterances >= 0 && metrics.candidateUtterances <= 500
+        && metrics.estimatedWpm is number && metrics.estimatedWpm >= 0 && metrics.estimatedWpm <= 500
+        && metrics.fillerCount is int && metrics.fillerCount >= 0 && metrics.fillerCount <= 5000
+        && metrics.fillerRatePer100Words is number && metrics.fillerRatePer100Words >= 0 && metrics.fillerRatePer100Words <= 100
+        && metrics.topFillers is list
+        && metrics.topFillers.size() <= 10
+        && (
+          metrics.topFillers.size() == 0
+          || (
+            metrics.topFillers[0] is map
+            && metrics.topFillers[0].keys().hasAll(['word', 'count'])
+            && metrics.topFillers[0].keys().hasOnly(['word', 'count'])
+          )
+        )
+        && metrics.lexicalDiversity is number && metrics.lexicalDiversity >= 0 && metrics.lexicalDiversity <= 1
+        && metrics.avgWordsPerTurn is number && metrics.avgWordsPerTurn >= 0 && metrics.avgWordsPerTurn <= 5000;
+    }
+
+    function isValidCriterionEval(item, expectedKey) {
+      return item is map
+        && item.keys().hasAll([
+          'criterion', 'score', 'matchedBandSummary', 'evidenceQuotes', 'strengths', 'gapsToNextBand'
+        ])
+        && item.keys().hasOnly([
+          'criterion', 'score', 'matchedBandSummary', 'evidenceQuotes', 'strengths', 'gapsToNextBand'
+        ])
+        && item.criterion == expectedKey
+        && item.score is number && item.score >= 0 && item.score <= 9
+        && isBoundedString(item.matchedBandSummary, 1, 800)
+        && isBoundedStringList(item.evidenceQuotes, 0, 6)
+        && isBoundedStringList(item.strengths, 0, 6)
+        && isBoundedStringList(item.gapsToNextBand, 0, 6);
+    }
+
+    function isValidEvaluationReport(rep) {
+      return rep is map
+        && rep.keys().hasAll([
+          'overallBand', 'criteria', 'examinerSummaryZh', 'examinerSummaryEn',
+          'sentenceUpgrades', 'lexicalUpgrades', 'actionPlanZh', 'strictnessUsed', 'skillSource'
+        ])
+        && rep.keys().hasOnly([
+          'overallBand', 'criteria', 'examinerSummaryZh', 'examinerSummaryEn',
+          'sentenceUpgrades', 'lexicalUpgrades', 'actionPlanZh', 'strictnessUsed', 'skillSource'
+        ])
+        && rep.overallBand is number && rep.overallBand >= 0 && rep.overallBand <= 9
+        && rep.criteria is map
+        && rep.criteria.keys().hasAll(['FC', 'LR', 'GRA', 'P'])
+        && rep.criteria.keys().hasOnly(['FC', 'LR', 'GRA', 'P'])
+        && isValidCriterionEval(rep.criteria.FC, 'FC')
+        && isValidCriterionEval(rep.criteria.LR, 'LR')
+        && isValidCriterionEval(rep.criteria.GRA, 'GRA')
+        && isValidCriterionEval(rep.criteria.P, 'P')
+        && isBoundedString(rep.examinerSummaryZh, 1, 1500)
+        && isBoundedString(rep.examinerSummaryEn, 1, 1500)
+        && rep.sentenceUpgrades is list
+        && rep.sentenceUpgrades.size() <= 10
+        && (
+          rep.sentenceUpgrades.size() == 0
+          || (
+            rep.sentenceUpgrades[0] is map
+            && rep.sentenceUpgrades[0].keys().hasAll(['original', 'upgraded', 'targetBand', 'focus', 'explanationZh'])
+            && rep.sentenceUpgrades[0].keys().hasOnly(['id', 'original', 'upgraded', 'targetBand', 'focus', 'explanationZh'])
+          )
+        )
+        && rep.lexicalUpgrades is list
+        && rep.lexicalUpgrades.size() <= 12
+        && (
+          rep.lexicalUpgrades.size() == 0
+          || (
+            rep.lexicalUpgrades[0] is map
+            && rep.lexicalUpgrades[0].keys().hasAll(['basic', 'advanced', 'usageExample'])
+            && rep.lexicalUpgrades[0].keys().hasOnly(['id', 'basic', 'advanced', 'usageExample'])
+          )
+        )
+        && isBoundedStringList(rep.actionPlanZh, 0, 8)
+        && isValidStrictness(rep.strictnessUsed)
+        && isBoundedString(rep.skillSource, 1, 240);
+    }
+
+    function isValidSubmission(data, userId, submissionId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'bankId', 'bankName', 'topicId', 'topicTitle', 'topicTitleZh',
+          'part', 'examinerVoice', 'targetBand', 'durationSeconds', 'turnCount',
+          'overallBand', 'status', 'speechMetrics', 'report', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'bankId', 'bankName', 'topicId', 'topicTitle', 'topicTitleZh',
+          'part', 'examinerVoice', 'targetBand', 'durationSeconds', 'turnCount',
+          'overallBand', 'status', 'speechMetrics', 'report', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == submissionId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.bankId)
+        && isBoundedString(data.bankName, 1, 120)
+        && isValidId(data.topicId)
+        && isBoundedString(data.topicTitle, 1, 180)
+        && isBoundedString(data.topicTitleZh, 1, 180)
+        && isValidExamPart(data.part)
+        && isValidVoice(data.examinerVoice)
+        && isBoundedString(data.targetBand, 1, 24)
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 14400
+        && data.turnCount is int && data.turnCount >= 0 && data.turnCount <= 500
+        && data.overallBand is number && data.overallBand >= 0 && data.overallBand <= 9
+        && data.status == 'completed'
+        && isValidSpeechMetrics(data.speechMetrics)
+        && isValidEvaluationReport(data.report)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTurnLineItem(data, userId, submissionId, turnId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'submissionId', 'turnIndex', 'role', 'text',
+          'timestamp', 'part', 'wordCount', 'fillerCount', 'detectedFillers', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'submissionId', 'turnIndex', 'role', 'text',
+          'timestamp', 'part', 'wordCount', 'fillerCount', 'detectedFillers', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == turnId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.submissionId)
+        && data.submissionId == submissionId
+        && data.turnIndex is int && data.turnIndex >= 1 && data.turnIndex <= 500
+        && data.role in ['examiner', 'candidate']
+        && isBoundedString(data.text, 1, 4000)
+        && data.timestamp is int && data.timestamp >= 0
+        && isValidExamPart(data.part)
+        && data.wordCount is int && data.wordCount >= 0 && data.wordCount <= 5000
+        && data.fillerCount is int && data.fillerCount >= 0 && data.fillerCount <= 500
+        && isBoundedStringList(data.detectedFillers, 0, 25)
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules (All 5 Collections in firebase-blueprint.json)
+    // =========================================================================
+
+    // 1. Private User Profile (PII-isolated; no list allowed)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'targetBand', 'preferredVoice', 'strictness', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // 2. User Topic Banks (1:N -> topics)
+      match /topicBanks/{bankId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(bankId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bankId)
+          && isValidTopicBank(incoming(), userId, bankId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bankId)
+          && isValidTopicBank(incoming(), userId, bankId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().sourceType == existing().sourceType
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'seasonLabel', 'description', 'topicCount', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(bankId)
+          && existing().ownerId == request.auth.uid;
+
+        // 3. Normalized Topics under a TopicBank (Master Gate + Atomicity)
+        match /topics/{topicId} {
+          allow get: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(bankId)
+            && isValidId(topicId)
+            && existing().ownerId == request.auth.uid
+            && existing().bankId == bankId
+            && get(/databases/$(database)/documents/users/$(userId)/topicBanks/$(bankId)).data.ownerId == request.auth.uid;
+          allow list: if isOwner(userId)
+            && existing().ownerId == request.auth.uid
+            && existing().bankId == bankId;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(bankId)
+            && isValidId(topicId)
+            && isValidIeltsTopic(incoming(), userId, bankId, topicId)
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/topicBanks/$(bankId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/topicBanks/$(bankId)).data.ownerId == request.auth.uid;
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(bankId)
+            && isValidId(topicId)
+            && isValidIeltsTopic(incoming(), userId, bankId, topicId)
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().bankId == existing().bankId
+            && incoming().createdAt == existing().createdAt
+            && get(/databases/$(database)/documents/users/$(userId)/topicBanks/$(bankId)).data.ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'title', 'titleZh', 'difficulty', 'questions', 'cueCard', 'part3Questions', 'lexicalHints'
+            ]);
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(bankId)
+            && isValidId(topicId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // 4. Immutable Scored Submissions (N:1 -> Topic, 1:N -> turns)
+      match /submissions/{submissionId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(submissionId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(submissionId)
+          && isValidSubmission(incoming(), userId, submissionId)
+          && incoming().createdAt == request.time
+          && (
+            incoming().bankId == 'bank-2026-official'
+            || (
+              exists(/databases/$(database)/documents/users/$(userId)/topicBanks/$(incoming().bankId))
+              && get(/databases/$(database)/documents/users/$(userId)/topicBanks/$(incoming().bankId)).data.ownerId == request.auth.uid
+            )
+          );
+        // Terminal State Locking: completed exam submissions are immutable
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(submissionId)
+          && existing().ownerId == request.auth.uid;
+
+        // 5. Per-Turn Transcript Line Items (Master Gate + Atomicity)
+        match /turns/{turnId} {
+          allow get: if isOwner(userId)
+            && isValidId(userId)
+            && isValidId(submissionId)
+            && isValidId(turnId)
+            && existing().ownerId == request.auth.uid
+            && existing().submissionId == submissionId
+            && get(/databases/$(database)/documents/users/$(userId)/submissions/$(submissionId)).data.ownerId == request.auth.uid;
+          allow list: if isOwner(userId)
+            && existing().ownerId == request.auth.uid
+            && existing().submissionId == submissionId;
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(submissionId)
+            && isValidId(turnId)
+            && isValidTurnLineItem(incoming(), userId, submissionId, turnId)
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/submissions/$(submissionId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/submissions/$(submissionId)).data.ownerId == request.auth.uid;
+          // Terminal State Locking: audit transcript turns are immutable
+          allow update: if false;
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(submissionId)
+            && isValidId(turnId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+    }
+  }
+}

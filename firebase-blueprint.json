@@ -1,0 +1,442 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private IELTS learner profile and speaking preferences isolated under each authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Authentication UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Learner display name."
+        },
+        "targetBand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "enum": ["Band 6.5", "Band 7.0", "Band 7.5", "Band 8.0", "Band 8.5"],
+          "description": "Target IELTS Speaking band."
+        },
+        "preferredVoice": {
+          "type": "string",
+          "enum": ["Zephyr", "Kore", "Puck", "Charon"],
+          "description": "Preferred Gemini 4 Live examiner voice."
+        },
+        "strictness": {
+          "type": "string",
+          "enum": ["standard", "strict", "supportive"],
+          "description": "Selected GitHub IELTS scoring skill strictness."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "targetBand",
+        "preferredVoice",
+        "strictness",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TopicBank": {
+      "title": "TopicBank",
+      "description": "A seasonal or custom IELTS Speaking topic bank owned by a learner (1:N -> IeltsTopic).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary key of the topic bank."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Topic bank display title."
+        },
+        "seasonLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Seasonal release tag such as 2026 Q4."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["builtin", "imported_ai", "imported_json", "manual"],
+          "description": "How this topic bank was ingested."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Brief summary of the topic bank."
+        },
+        "topicCount": {
+          "type": "integer",
+          "description": "Number of topics linked under this topic bank."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "seasonLabel",
+        "sourceType",
+        "description",
+        "topicCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IeltsTopic": {
+      "title": "IeltsTopic",
+      "description": "An individual IELTS Speaking Part 1/2/3/Full topic belonging to a TopicBank.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary key of the topic."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "bankId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key pointing to parent TopicBank."
+        },
+        "part": {
+          "type": "string",
+          "enum": ["part1", "part2", "part3", "full"],
+          "description": "IELTS Speaking exam part."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Topic domain category."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "English topic title."
+        },
+        "titleZh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Chinese topic title."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Band 6.0+", "Band 7.0+", "Band 8.0+"],
+          "description": "Target band difficulty."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Bounded list of examiner prompts (max 12)."
+        },
+        "cueCard": {
+          "type": "object",
+          "description": "Optional Part 2 Cue Card prompt, bullets (max 8), and followUp."
+        },
+        "part3Questions": {
+          "type": "array",
+          "description": "Optional bounded list of Part 3 follow-up questions (max 10)."
+        },
+        "lexicalHints": {
+          "type": "array",
+          "description": "Bounded list of high-band collocations (max 12)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "bankId",
+        "part",
+        "category",
+        "title",
+        "titleZh",
+        "difficulty",
+        "questions",
+        "lexicalHints",
+        "createdAt"
+      ]
+    },
+    "PracticeSubmission": {
+      "title": "PracticeSubmission",
+      "description": "An immutable scored IELTS Speaking practice submission (N:1 -> Topic, 1:N -> TranscriptTurnLineItem).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary key of the submission."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "bankId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key to parent TopicBank or built-in bank-2026-official."
+        },
+        "bankName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Denormalized TopicBank name snapshot at submission time."
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key to parent IeltsTopic."
+        },
+        "topicTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "English topic title snapshot."
+        },
+        "topicTitleZh": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180,
+          "description": "Chinese topic title snapshot."
+        },
+        "part": {
+          "type": "string",
+          "enum": ["part1", "part2", "part3", "full"],
+          "description": "Exam part practiced."
+        },
+        "examinerVoice": {
+          "type": "string",
+          "enum": ["Zephyr", "Kore", "Puck", "Charon"],
+          "description": "Gemini 4 Live examiner voice used."
+        },
+        "targetBand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Candidate target band."
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "description": "Total speaking practice duration in seconds."
+        },
+        "turnCount": {
+          "type": "integer",
+          "description": "Total number of transcript turn line items stored in turns subcollection."
+        },
+        "overallBand": {
+          "type": "number",
+          "description": "Final rounded overall IELTS band score (0-9)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "description": "Terminal status locking scored submissions against mutation."
+        },
+        "speechMetrics": {
+          "type": "object",
+          "description": "Aggregated speech fluency and lexical diversity metrics."
+        },
+        "report": {
+          "type": "object",
+          "description": "Four-criterion official IELTS evaluation report with bounded upgrades."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submission was persisted."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "bankId",
+        "bankName",
+        "topicId",
+        "topicTitle",
+        "topicTitleZh",
+        "part",
+        "examinerVoice",
+        "targetBand",
+        "durationSeconds",
+        "turnCount",
+        "overallBand",
+        "status",
+        "speechMetrics",
+        "report",
+        "createdAt"
+      ]
+    },
+    "TranscriptTurnLineItem": {
+      "title": "TranscriptTurnLineItem",
+      "description": "Per-turn audit line item stored in the turns subcollection of a PracticeSubmission.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary key of the transcript turn."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key pointing to parent PracticeSubmission."
+        },
+        "turnIndex": {
+          "type": "integer",
+          "description": "1-based sequential order of this turn."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["examiner", "candidate"],
+          "description": "Speaker role for this turn."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Utterance transcript text."
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Epoch milliseconds timestamp of the turn."
+        },
+        "part": {
+          "type": "string",
+          "enum": ["part1", "part2", "part3", "full"],
+          "description": "Exam part during this turn."
+        },
+        "wordCount": {
+          "type": "integer",
+          "description": "Word count computed for this turn."
+        },
+        "fillerCount": {
+          "type": "integer",
+          "description": "Detected filler count for this turn."
+        },
+        "detectedFillers": {
+          "type": "array",
+          "description": "Bounded list of filler tokens detected (max 25)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "submissionId",
+        "turnIndex",
+        "role",
+        "text",
+        "timestamp",
+        "part",
+        "wordCount",
+        "fillerCount",
+        "detectedFillers",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user settings and IELTS target preferences accessible only to the verified owner."
+    },
+    "/users/{userId}/topicBanks/{bankId}": {
+      "schema": { "$ref": "#/entities/TopicBank" },
+      "description": "User-imported seasonal or custom IELTS Speaking topic bank collections."
+    },
+    "/users/{userId}/topicBanks/{bankId}/topics/{topicId}": {
+      "schema": { "$ref": "#/entities/IeltsTopic" },
+      "description": "Normalized IELTS Speaking topics belonging to a parent TopicBank."
+    },
+    "/users/{userId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/PracticeSubmission" },
+      "description": "Immutable scored IELTS Speaking practice submissions with four-criterion reports."
+    },
+    "/users/{userId}/submissions/{submissionId}/turns/{turnId}": {
+      "schema": { "$ref": "#/entities/TranscriptTurnLineItem" },
+      "description": "Normalized per-turn transcript line items with word counts and filler audits."
+    }
+  }
+}
